@@ -402,7 +402,7 @@ function clavesDeTipo(tipo){
   if(LOGO_TIPOS[t]) return LOGO_TIPOS[t];
   return LOGO_TIPOS[t.replace(/^(logos?|banderas?)_/, "")] || [];      // "Logo Marca", "Bandera Origen"...
 }
-const urlValida = u => /^(https?:|data:image\/)/i.test(u || "");
+const urlValida = u => Boolean((u || "").trim()) && !/^(javascript|vbscript):/i.test((u || "").trim());
 
 /* CSV -> array de objetos con encabezados normalizados (sin exigir tiempo) */
 function csvAObjetos(text){
