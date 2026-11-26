@@ -252,8 +252,9 @@ button.crumb:hover{color:var(--text);background:var(--hover)}
 .fi-specs dd{margin:0;font-size:14px;overflow-wrap:anywhere}
 .fi-none{color:var(--muted);font-size:14px}
 .fi-circ{grid-column:1/-1;display:grid;gap:14px;padding-top:18px;border-top:1px solid var(--line)}
-.fi-sel-l{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
-.fi-sel{width:100%;max-width:440px}
+.fi-controls{display:flex;flex-wrap:wrap;gap:14px}
+.fi-sel-l{flex:1 1 220px;max-width:340px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+.fi-sel{width:100%}
 .fi-best{display:flex;flex-direction:column;gap:2px;padding:16px 18px;background:rgba(255,255,255,.03);
   border:1px solid var(--line-soft);border-left:3px solid var(--violet);border-radius:10px}
 .fi-lbl{font-size:12px;color:var(--muted);margin-top:10px}
@@ -771,8 +772,8 @@ const MODOS = {
     titulo: "Competición",
     filas: () => DATA.filter(r => r.uso === "competicion"),
     niveles: [["categoria","Sin categoría","una categoría","categoria"], ["clase","Sin Clase","una clase","clase"],
-              ["ano","Sin año","un año",null], ["marca","Sin marca","una marca","marca"],
-              ["equipo","Sin equipo","un equipo","equipo"]]
+              ["ano","Sin año","un año",null], ["equipo","Sin equipo","un equipo","equipo"],
+              ["marca","Sin marca","una marca","marca"]]
   },
   calle: {
     titulo: "Calle",
@@ -843,19 +844,26 @@ function tarjetasAutos(rows, m){
   return `<p class="pb-hint">Autos probados · elegí uno para ver su ficha</p><div class="grid">${html}</div>`;
 }
 
-/* Bloque destacado: mejor tiempo (y quién lo hizo) según el circuito elegido */
-function bloqueMejor(rows, circ){
-  const sub = circ === "" ? rows : circ === "__sin__" ? rows.filter(r => !r.circuito_tramo)
-                                                      : rows.filter(r => r.circuito_tramo === circ);
+/* Bloque destacado: mejor tiempo según el circuito y el piloto elegidos */
+function bloqueMejor(rows, circ, piloto = ""){
+  let sub = circ === "" ? rows : circ === "__sin__" ? rows.filter(r => !r.circuito_tramo)
+                                                    : rows.filter(r => r.circuito_tramo === circ);
+  sub = piloto === "" ? sub : piloto === "__sin__" ? sub.filter(r => !r.piloto_numero)
+                                                   : sub.filter(r => r.piloto_numero === piloto);
   const best = sub.reduce((b, r) => (!b || r.ms < b.ms) ? r : b, null);
-  if(!best) return '<span class="fi-lbl">Sin tiempos registrados</span>';
-  const ctx = circ === "" ? "Récord absoluto del auto" : circ === "__sin__" ? "Sin circuito especificado" : circ;
+  if(!best) return '<span class="fi-lbl">Sin tiempos registrados para esta combinación</span>';
+  const partes = [];
+  if(circ === "__sin__") partes.push("Sin circuito especificado");
+  else if(circ !== "") partes.push(circ);
+  if(piloto === "__sin__") partes.push("Sin piloto especificado");
+  else if(piloto !== "") partes.push(piloto);
+  const ctx = partes.length ? partes.join(" · ") : "Récord absoluto del auto";
   return `<span class="fi-lbl">Mejor tiempo · ${esc(ctx)}</span><span class="fi-time">${fmtTime(best.ms)}</span>` +
     `<span class="fi-lbl">Piloto / Número</span><span class="fi-val">${esc(best.piloto_numero || "Sin especificar")}</span>` +
     (circ === "" && best.circuito_tramo ? `<span class="fi-lbl">Circuito / Tramo</span><span class="fi-val">${esc(best.circuito_tramo)}</span>` : "");
 }
 
-/* Ficha del Vehículo: foto, datos técnicos en lista vertical y selector de tiempos por circuito */
+/* Ficha del Vehículo: foto, datos técnicos en lista vertical y selectores de circuito y piloto */
 function fichaAuto(a, m){
   const rows = filasAuto(a, m);
   const info = fichaDe(a.marca, a.modelo, a.ano);
@@ -868,9 +876,18 @@ function fichaAuto(a, m){
     .sort((x, y) => x.localeCompare(y, "es", {numeric:true}));
   const sinCirc = circuitos.length > 0 && rows.some(r => !r.circuito_tramo);
   if((a.circ && a.circ !== "__sin__" && !circuitos.includes(a.circ)) || (a.circ === "__sin__" && !sinCirc)) a.circ = "";
-  const opciones = '<option value="">Todos / Récord Absoluto del Auto</option>' +
+  const opcionesCirc = '<option value="">Todos / Récord Absoluto del Auto</option>' +
     circuitos.map(c => `<option value="${esc(c)}"${a.circ === c ? " selected" : ""}>${esc(c)}</option>`).join("") +
     (sinCirc ? `<option value="__sin__"${a.circ === "__sin__" ? " selected" : ""}>Sin circuito especificado</option>` : "");
+
+  const pilotos = [...new Set(rows.map(r => r.piloto_numero).filter(Boolean))]
+    .sort((x, y) => x.localeCompare(y, "es", {numeric:true}));
+  const sinPiloto = pilotos.length > 0 && rows.some(r => !r.piloto_numero);
+  if((a.piloto && a.piloto !== "__sin__" && !pilotos.includes(a.piloto)) || (a.piloto === "__sin__" && !sinPiloto)) a.piloto = "";
+  const opcionesPiloto = '<option value="">Todos / Mejor del auto</option>' +
+    pilotos.map(p => `<option value="${esc(p)}"${a.piloto === p ? " selected" : ""}>${esc(p)}</option>`).join("") +
+    (sinPiloto ? `<option value="__sin__"${a.piloto === "__sin__" ? " selected" : ""}>Sin piloto especificado</option>` : "");
+
   return `<div class="fi">
     <div class="fi-photo" role="img" aria-label="${esc(nombreAuto(a))}">
       <span class="fi-ph" aria-hidden="true">
@@ -884,8 +901,11 @@ function fichaAuto(a, m){
       ${specs}
     </div>
     <div class="fi-circ">
-      <label class="fi-sel-l"><span>Tiempos por circuito</span><select class="fi-sel">${opciones}</select></label>
-      <div class="fi-best">${bloqueMejor(rows, a.circ || "")}</div>
+      <div class="fi-controls">
+        <label class="fi-sel-l"><span>Tiempos por circuito</span><select class="fi-sel" data-fi="circ">${opcionesCirc}</select></label>
+        <label class="fi-sel-l"><span>Piloto / Número</span><select class="fi-sel" data-fi="piloto">${opcionesPiloto}</select></label>
+      </div>
+      <div class="fi-best">${bloqueMejor(rows, a.circ || "", a.piloto || "")}</div>
     </div>
   </div>`;
 }
@@ -961,13 +981,14 @@ function crearVentanaProbados(opener){
     const op = e.target.closest("button.opt");         // elegir una opción: bajar un nivel
     if(op){ sel.push({ campo: op.dataset.c, valor: op.dataset.v }); render(); view.focus({ preventScroll: true }); return; }
     const car = e.target.closest("button.car-btn");    // abrir la ficha del auto
-    if(car){ ficha = { marca: car.dataset.marca, modelo: car.dataset.modelo, ano: car.dataset.ano, circ: "" }; render(); view.focus({ preventScroll: true }); }
+    if(car){ ficha = { marca: car.dataset.marca, modelo: car.dataset.modelo, ano: car.dataset.ano, circ: "", piloto: "" }; render(); view.focus({ preventScroll: true }); }
   });
-  view.addEventListener("change", e => {               // selector de circuito: actualiza el bloque destacado
+  view.addEventListener("change", e => {               // selectores de circuito y piloto: actualizan el bloque destacado
     if(!ficha || !e.target.matches(".fi-sel")) return;
-    ficha.circ = e.target.value;
+    if(e.target.dataset.fi === "piloto") ficha.piloto = e.target.value;
+    else ficha.circ = e.target.value;
     const box = view.querySelector(".fi-best");
-    if(box) box.innerHTML = bloqueMejor(filasAuto(ficha, m), ficha.circ);
+    if(box) box.innerHTML = bloqueMejor(filasAuto(ficha, m), ficha.circ, ficha.piloto);
   });
 
   montarVentana(root, w, opener, 780, 560);
